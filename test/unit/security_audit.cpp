@@ -90,6 +90,9 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <boost/corosio/win_stream_handle.hpp>
+#ifdef _MSC_VER
+#pragma comment(lib, "advapi32.lib")
+#endif
 #endif
 
 #include "context.hpp"
@@ -118,6 +121,7 @@ child_stderr(F f)
         ::dup2(p[1], 2);
         ::close(p[0]);
         ::close(p[1]);
+        ::alarm(30);
         f();
         ::_exit(0);
     }
@@ -694,6 +698,7 @@ struct security_audit_io_test
         pid_t pid = ::fork();
         if (pid == 0)
         {
+            ::alarm(30);
             ::signal(SIGPIPE, SIG_DFL);
             io_context ioc(Backend);
             local_stream_socket a(ioc), b(ioc);
@@ -1073,6 +1078,7 @@ struct security_audit_io_test
         pid_t pid = ::fork();
         if (pid == 0)
         {
+            ::alarm(30);
             ::signal(SIGPIPE, SIG_DFL);
             int sv[2];
             if (::socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0)
@@ -1828,6 +1834,7 @@ struct security_audit_io_test
         pid_t pid = ::fork();
         if (pid == 0)
         {
+            ::alarm(30);
             int fd = ::open("/dev/null", O_RDONLY);
             delete ioc;
             ::_exit(::fcntl(fd, F_GETFD) == -1 ? 1 : 0);
