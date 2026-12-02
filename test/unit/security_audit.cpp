@@ -1830,18 +1830,34 @@ struct security_audit_io_test
     // not close an unrelated file that took the backend fd's number.
     void testS68_ForkChildContextDestruction()
     {
-        auto* ioc = new io_context(Backend);
-        pid_t pid = ::fork();
-        if (pid == 0)
+        // The parent's teardown can wedge too, so the whole exchange runs
+        // in a sacrificial process.
+        pid_t outer = ::fork();
+        if (outer == 0)
         {
             ::alarm(30);
-            int fd = ::open("/dev/null", O_RDONLY);
+            auto* ioc = new io_context(Backend);
+            pid_t pid = ::fork();
+            if (pid == 0)
+            {
+                ::alarm(30);
+                int fd = ::open("/dev/null", O_RDONLY);
+                delete ioc;
+                ::_exit(::fcntl(fd, F_GETFD) == -1 ? 1 : 0);
+            }
+            int st = 0;
+            ::waitpid(pid, &st, 0);
             delete ioc;
-            ::_exit(::fcntl(fd, F_GETFD) == -1 ? 1 : 0);
+            ::_exit(WIFEXITED(st) ? WEXITSTATUS(st) : 100 + WTERMSIG(st));
         }
         int st = 0;
-        ::waitpid(pid, &st, 0);
-        delete ioc;
+        ::waitpid(outer, &st, 0);
+        if (WIFSIGNALED(st))
+            std::fprintf(
+                stderr, "  S68 parent teardown killed by signal %d\n",
+                WTERMSIG(st));
+        else if (WEXITSTATUS(st) != 0)
+            std::fprintf(stderr, "  S68 child exit %d\n", WEXITSTATUS(st));
         BOOST_TEST(WIFEXITED(st) && WEXITSTATUS(st) == 0);
     }
 #endif
